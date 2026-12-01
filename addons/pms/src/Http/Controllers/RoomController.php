@@ -6,6 +6,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Sewaka\Core\Support\Http\ProblemException;
+use Sewaka\Pms\Inventory\InventoryLedger;
 use Sewaka\Pms\Models\Room;
 use Sewaka\Pms\Permissions;
 
@@ -39,12 +40,12 @@ class RoomController extends Controller
         return $this->withVersionHeader($room, $this->present($room));
     }
 
-    public function store(Request $request)
+    public function store(Request $request, InventoryLedger $ledger)
     {
         $this->authorizePermission($request, Permissions::ROOM_MANAGE);
         $data = $request->validate($this->rules());
 
-        $room = DB::transaction(function () use ($request, $data) {
+        $room = DB::transaction(function () use ($request, $data, $ledger) {
             $room = new Room($data);
             $room->created_by = $request->user()->getAuthIdentifier();
             $room->save();
@@ -52,6 +53,7 @@ class RoomController extends Controller
                 'subject_type' => 'pms.room', 'subject_id' => $room->id,
                 'after' => $room->only(['number', 'room_type_id', 'floor_id', 'active']),
             ]);
+            $ledger->syncTotals($room->room_type_id);
 
             return $room;
         });
@@ -59,7 +61,7 @@ class RoomController extends Controller
         return $this->withVersionHeader($room, $this->present($room->load(['roomType:id,code,name', 'floor:id,code'])), 201);
     }
 
-    public function update(Request $request, string $id)
+    public function update(Request $request, string $id, InventoryLedger $ledger)
     {
         $this->authorizePermission($request, Permissions::ROOM_MANAGE);
         $room = Room::query()->findOrFail($id);
@@ -74,7 +76,7 @@ class RoomController extends Controller
             throw new ProblemException(409, 'room_occupied', 'Kamar sedang terisi', 'Kamar yang sedang ditempati tamu tidak bisa dinonaktifkan.');
         }
 
-        DB::transaction(function () use ($request, $room, $data) {
+        DB::transaction(function () use ($request, $room, $data, $ledger) {
             $before = $room->getAttributes();
             $room->fill($data);
             $room->updated_by = $request->user()->getAuthIdentifier();
@@ -82,6 +84,12 @@ class RoomController extends Controller
 
             if ($changes = $this->diff($room, $before)) {
                 $this->audit->record('pms.room.updated', $changes, ['subject_type' => 'pms.room', 'subject_id' => $room->id]);
+            }
+
+            if (isset($changes['room_type_id']) || isset($changes['active'])) {
+                foreach (array_unique([$before['room_type_id'], $room->room_type_id]) as $typeId) {
+                    $ledger->syncTotals($typeId);
+                }
             }
         });
 

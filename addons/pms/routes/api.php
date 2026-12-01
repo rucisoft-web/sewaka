@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
+use Sewaka\Pms\Http\Controllers\AvailabilityController;
 use Sewaka\Pms\Http\Controllers\FloorController;
 use Sewaka\Pms\Http\Controllers\RoomController;
 use Sewaka\Pms\Http\Controllers\RoomTypeController;
@@ -17,3 +18,5 @@ Route::get('rooms', [RoomController::class, 'index'])->name('rooms.index');
 Route::post('rooms', [RoomController::class, 'store'])->middleware('sewaka.idempotent')->name('rooms.store');
 Route::get('rooms/{id}', [RoomController::class, 'show'])->name('rooms.show');
 Route::patch('rooms/{id}', [RoomController::class, 'update'])->name('rooms.update');
+
+Route::get('availability', [AvailabilityController::class, 'index'])->name('availability.index');

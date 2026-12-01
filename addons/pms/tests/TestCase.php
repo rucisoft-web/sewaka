@@ -32,6 +32,7 @@ abstract class TestCase extends CoreTestCase
 
         AddonAutoloader::add('Sewaka\\Pms\\', base_path('addons/pms/src'));
         $this->app->register(PmsServiceProvider::class);
+        config(['pms.inventory_horizon_days' => 30]);
 
         $test = $this;
         $this->app->instance(Authorizer::class, new class($test) implements Authorizer
