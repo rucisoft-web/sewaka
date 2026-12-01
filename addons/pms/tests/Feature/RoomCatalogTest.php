@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Schema;
 use Sewaka\Core\Contracts\Tenancy\HotelContext;
 use Sewaka\Core\Domain\Organization\Hotel;
 use Sewaka\Pms\Contracts\RoomCatalog;
+use Sewaka\Pms\Permissions;
 use Sewaka\Pms\Tests\TestCase;
 
 class RoomCatalogTest extends TestCase
@@ -113,5 +114,15 @@ class RoomCatalogTest extends TestCase
         $this->assertSame([$typeId => 2], $context->run($jkt->id, fn () => $catalog->roomCountsByType()));
         $this->assertSame([], $context->run($bdg->id, fn () => $catalog->roomTypes()));
         $this->assertSame(['101', '102'], array_column($context->run($jkt->id, fn () => $catalog->rooms()), 'number'));
+    }
+
+    public function test_access_levels_cover_every_permission_exactly_once(): void
+    {
+        $spec = require base_path('addons/pms/data/access_levels.php');
+        $inLevels = array_merge(...array_column($spec['levels'], 'permissions'));
+
+        $this->assertSame(count($inLevels), count(array_unique($inLevels)), 'izin muncul di lebih dari satu level');
+        $this->assertEqualsCanonicalizing(array_keys(Permissions::all()), $inLevels);
+        $this->assertSame(count($spec['levels']), count(array_unique(array_column($spec['levels'], 'rank'))));
     }
 }

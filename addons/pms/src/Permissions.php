@@ -3,8 +3,8 @@
 namespace Sewaka\Pms;
 
 /**
- * Kode izin PMS. Didaftarkan ke tabel permissions lewat file data setelah modul
- * hak akses (RBAC) Core tersedia; sampai saat itu diperiksa lewat Authorizer saja.
+ * Kode izin PMS. Level dan metadatanya ada di data/access_levels.php
+ * (dibaca Pusat Hak Akses Core); kelas ini hanya konstanta untuk kode.
  */
 final class Permissions
 {
