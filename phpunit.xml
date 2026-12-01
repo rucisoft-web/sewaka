@@ -14,6 +14,9 @@
         <testsuite name="CoreUnit">
             <directory>addons/core/tests/Unit</directory>
         </testsuite>
+        <testsuite name="Pms">
+            <directory>addons/pms/tests/Feature</directory>
+        </testsuite>
         <testsuite name="CoreFeature">
             <directory>addons/core/tests/Feature</directory>
         </testsuite>
