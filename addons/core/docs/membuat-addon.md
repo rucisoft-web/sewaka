@@ -214,14 +214,37 @@ Kebijakan bawaan addon bisa dikirim lewat `approval_policies` di `data/access_le
 ],
 ```
 
-## 9. Hook
+## 9. Rute API, login, dan middleware
+
+Core menyediakan login (`POST /api/v1/auth/login`, token Sanctum per perangkat, MFA TOTP),
+`/me`, dan admin pengguna. Rute addon cukup memakai middleware berikut, berurutan:
+
+```php
+Route::middleware(['auth:sanctum', 'sewaka.active', 'sewaka.hotel'])->prefix('api/v1/pms')->group(function () {
+    Route::get('reservations', [ReservationController::class, 'index'])
+        ->middleware('sewaka.can:pms.reservation.view');            // izin bercakupan seluruh hotel
+    Route::post('folios/{id}/adjust', [FolioController::class, 'adjust'])
+        ->middleware(['sewaka.mfa', 'sewaka.idempotent:required']); // aksi sensitif: step-up MFA 15 menit
+});
+```
+
+- `sewaka.active` menolak akun yang tidak aktif (token akun suspend/cabut juga sudah ditolak Sanctum).
+- `sewaka.can:<izin>` memeriksa izin pada `Scope::hotel()`. Untuk izin bercakupan department,
+  periksa di controller dengan `Authorizer::can($user, $izin, Scope::department($hotel, $dept))`.
+- `sewaka.mfa` mewajibkan MFA diverifikasi dalam 15 menit terakhir (`403 mfa_step_up_required`);
+  klien lalu memanggil `POST /api/v1/me/mfa/step-up`.
+- MFA otomatis diwajibkan saat login untuk pengguna yang memegang izin berisiko `high`/`critical`.
+- Saat akun disuspend/dicabut, Core menerbitkan `core.UserAccessRevoked` (`scope: all`);
+  addon yang menyimpan sesi atau kunci sendiri wajib memutusnya di handler event itu.
+
+## 10. Hook
 
 Setiap hook adalah kelas invokable yang menerima `Sewaka\Core\Addons\AddonContext`
 (`manifest`, `operationId`, `keepData`). Hook `upgrade` menerima juga `$fromVersion, $toVersion`.
 `retention_check` mengembalikan `RetentionResult::ok()` atau `RetentionResult::blocked('alasan')`
 dan dipanggil sebelum purge (mis. folio yang masih dalam masa retensi pajak).
 
-## 10. Siklus hidup
+## 11. Siklus hidup
 
 ```
 uninstalled → (install) → installed → (versi naik + scan) → to_upgrade → (upgrade) → installed
@@ -236,7 +259,7 @@ Setiap langkah dicatat di `module_operations.steps`; operasi yang gagal bisa dil
 Setelah terpasang, admin mengaktifkan addon per hotel: `sewaka:addon:enable pms --hotel=JKT`.
 Gunakan `AddonManager::isEnabledForHotel()` untuk menyembunyikan menu/rute di hotel yang belum mengaktifkannya.
 
-## 11. Tes
+## 12. Tes
 
 Lihat addon contoh di `addons/core/tests/Fixtures/addons/` (alpha, beta, bridge) dan
 `addons/core/tests/Feature/AddonLifecycleTest.php`.

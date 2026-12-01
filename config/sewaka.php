@@ -45,4 +45,16 @@ return [
         'default_pattern' => '{HOTEL}-{DOC}-{YYYY}{MM}-{SEQ:5}',
         'default_reset' => 'monthly', // monthly | yearly | never
     ],
+
+    'auth' => [
+        'invitation_ttl_hours' => 72,
+        'password_min_length' => 12,
+        // Cek kata sandi bocor (HIBP, k-anonymity). Butuh akses internet keluar (keputusan K15).
+        'check_breached_passwords' => (bool) env('SEWAKA_CHECK_BREACHED_PASSWORDS', false),
+        'lockout' => ['account_attempts' => 5, 'ip_attempts' => 20, 'decay_seconds' => 900, 'lock_seconds' => 900],
+        'mfa_token_ttl_seconds' => 300,
+        'token_ttl_days' => 30,
+        'step_up_minutes' => 15,
+        'recovery_codes' => 10,
+    ],
 ];

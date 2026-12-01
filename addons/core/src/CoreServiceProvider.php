@@ -4,7 +4,10 @@ namespace Sewaka\Core;
 
 use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Routing\Router;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
+use Laravel\Sanctum\PersonalAccessToken;
+use Laravel\Sanctum\Sanctum;
 use Sewaka\Core\Access\RbacAuthorizer;
 use Sewaka\Core\Access\RoleAssignmentApprovalHandler;
 use Sewaka\Core\Addons\AddonAutoloader;
@@ -24,6 +27,9 @@ use Sewaka\Core\Contracts\Outbox\OutboxPublisher;
 use Sewaka\Core\Contracts\Tenancy\HotelContext;
 use Sewaka\Core\Http\Middleware\CorrelationId;
 use Sewaka\Core\Http\Middleware\EnsureIdempotency;
+use Sewaka\Core\Http\Middleware\EnsureUserActive;
+use Sewaka\Core\Http\Middleware\RequirePermission;
+use Sewaka\Core\Http\Middleware\RequireRecentMfa;
 use Sewaka\Core\Http\Middleware\ResolveHotelContext;
 use Sewaka\Core\Inbox\DatabaseIdempotentConsumer;
 use Sewaka\Core\Numbering\DatabaseDocumentNumberGenerator;
@@ -75,6 +81,16 @@ class CoreServiceProvider extends ServiceProvider
         $router->aliasMiddleware('sewaka.hotel', ResolveHotelContext::class);
         $router->aliasMiddleware('sewaka.idempotent', EnsureIdempotency::class);
         $router->aliasMiddleware('sewaka.correlation', CorrelationId::class);
+        $router->aliasMiddleware('sewaka.active', EnsureUserActive::class);
+        $router->aliasMiddleware('sewaka.can', RequirePermission::class);
+        $router->aliasMiddleware('sewaka.mfa', RequireRecentMfa::class);
+
+        // Token API milik akun yang tidak aktif langsung ditolak, meski belum terhapus (§9.4).
+        Sanctum::authenticateAccessTokensUsing(
+            fn (PersonalAccessToken $token, bool $isValid) => $isValid && ($token->tokenable?->status ?? null) === 'active',
+        );
+
+        Route::middleware('api')->prefix('api/v1')->group(dirname(__DIR__).'/routes/api.php');
 
         $this->app->make(ApprovalHandlers::class)->register(RoleAssignmentApprovalHandler::ACTION, RoleAssignmentApprovalHandler::class);
 

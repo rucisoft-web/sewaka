@@ -183,6 +183,26 @@ class DatabaseApprovalService implements ApprovalService
         return $ids->count();
     }
 
+    /**
+     * Batalkan semua permintaan menunggu yang diajukan oleh, atau menguntungkan, pengguna ini
+     * (dipanggil saat akun dicabut, §9.4). Mengembalikan jumlah yang dibatalkan.
+     */
+    public function cancelPendingForUser(string $userId, string $reason): int
+    {
+        $ids = DB::table('approval_requests')->where('status', 'pending')
+            ->where(fn ($q) => $q->where('maker_user_id', $userId)->orWhere('beneficiary_user_id', $userId))->pluck('id');
+        foreach ($ids as $id) {
+            DB::transaction(function () use ($id, $reason) {
+                $request = $this->load($id, lock: true);
+                if ($request['status'] === 'pending') {
+                    $this->close($request, 'cancelled', $reason);
+                }
+            });
+        }
+
+        return $ids->count();
+    }
+
     /** Antrean persetujuan yang boleh diputuskan seorang checker. @return list<array<string, mixed>> */
     public function pendingFor(string $checkerUserId, string $hotelId): array
     {
