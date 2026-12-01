@@ -14,8 +14,9 @@ Repositori ini berisi **SEWAKA Core (M01)** — fondasi yang dipakai semua modul
 | API | `/api/v1`, error `application/problem+json`, `X-Correlation-Id`, `X-Idempotency-Key`, optimistic lock (409) |
 | Penomoran | nomor dokumen per hotel/jenis/periode, zona waktu hotel |
 | Pusat Hak Akses | izin per modul dalam tangga level, template peran jabatan, penugasan dengan cakupan hotel/gedung/department dan masa berlaku, override naik/batas (cap), aturan pemisahan tugas, wizard akses awal, salin/bandingkan/simulasi/ubah massal, perintah `sewaka:access:*` |
+| Maker-checker | kebijakan per aksi (ambang nilai, izin checker, jumlah checker, kedaluwarsa), ajukan/setujui/tolak/batalkan, handler per aksi dari addon, penugasan peran berisiko tinggi wajib disetujui GM, perintah `sewaka:approval:*` |
 
-Menyusul di PR berikutnya: login/identitas, maker-checker, delegasi, UI admin, sistem tema, tombol Bantuan.
+Menyusul di PR berikutnya: login/identitas, delegasi, UI admin, sistem tema, tombol Bantuan.
 
 ## Menjalankan
 

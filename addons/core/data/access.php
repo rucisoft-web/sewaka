@@ -197,4 +197,9 @@ return [
         ['core.role.assign', 'core.audit.view', 'warn'],
         ['core.role.manage_permissions', 'core.role.assign.approve', 'block'],
     ],
+    // Kebijakan maker-checker bawaan (§6.2). Hotel bisa menimpa dengan kebijakan sendiri.
+    'approval_policies' => [
+        ['action' => 'core.role_assignment', 'checker' => 'core.role.assign.approve', 'required' => 1, 'expires_minutes' => 4320,
+            'description' => 'Penugasan peran berisiko tinggi/kritis disetujui GM atau Eksekutif Grup.'],
+    ],
 ];

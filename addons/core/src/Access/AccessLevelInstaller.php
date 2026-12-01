@@ -108,7 +108,23 @@ class AccessLevelInstaller
                 }
             }
 
-            // 5. usulan level awal untuk wizard "Atur akses awal"
+            // 5. kebijakan maker-checker bawaan (tidak menimpa yang sudah diubah admin)
+            foreach ((array) ($spec['approval_policies'] ?? []) as $policy) {
+                if (! str_starts_with((string) $policy['action'], $m->code.'.')) {
+                    throw new AddonException("Kebijakan persetujuan '{$policy['action']}' harus berawalan '{$m->code}.'.");
+                }
+                if (! DB::table('approval_policies')->whereNull('hotel_id')->where('action_code', $policy['action'])->exists()) {
+                    DB::table('approval_policies')->insert([
+                        'id' => (string) Str::ulid(), 'hotel_id' => null, 'action_code' => $policy['action'],
+                        'checker_permission' => $policy['checker'], 'required_approvals' => (int) ($policy['required'] ?? 1),
+                        'threshold_amount' => $policy['threshold'] ?? null, 'currency' => $policy['currency'] ?? null,
+                        'expires_after_minutes' => (int) ($policy['expires_minutes'] ?? 1440), 'description' => $policy['description'] ?? null,
+                        'status' => 'active', 'version' => 1, 'created_at' => $now, 'updated_at' => $now,
+                    ]);
+                }
+            }
+
+            // 6. usulan level awal untuk wizard "Atur akses awal"
             DB::table('system_state')->updateOrInsert(['key' => 'access_defaults:'.$m->code], [
                 'value' => json_encode((array) ($spec['defaults_for_job_roles'] ?? [])),
                 'updated_at' => $now,
