@@ -5,6 +5,8 @@ namespace Sewaka\Core\Access;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Sewaka\Core\Contracts\Approval\ApprovalIntent;
+use Sewaka\Core\Contracts\Approval\ApprovalService;
 use Sewaka\Core\Contracts\Audit\AuditLogger;
 use Sewaka\Core\Contracts\Outbox\OutboxPublisher;
 use Sewaka\Core\Support\CoreEvent;
@@ -15,9 +17,9 @@ use Sewaka\Core\Support\Http\ProblemException;
  * sewaka:access:*. Semua perubahan diaudit, menerbitkan event, dan menaikkan
  * versi akses sehingga cache izin lama tidak dipakai lagi.
  *
- * Catatan: penugasan peran berisiko high/critical akan melewati maker-checker
- * (§6) setelah ApprovalService tersedia; untuk sementara langsung aktif dan
- * risikonya dicatat di audit.
+ * Penugasan peran berisiko high/critical yang diajukan seorang pengguna melewati
+ * maker-checker (§6, kebijakan 'core.role_assignment'). Penugasan dari CLI server
+ * (tanpa pengguna pengaju) langsung aktif dan tetap diaudit.
  */
 class AccessCenter
 {
@@ -27,6 +29,7 @@ class AccessCenter
         private AccessLevelInstaller $installer,
         private AuditLogger $audit,
         private OutboxPublisher $outbox,
+        private ApprovalService $approvals,
     ) {}
 
     // ================================================================ penugasan
@@ -79,35 +82,122 @@ class AccessCenter
 
         $id = (string) Str::ulid();
         $now = $this->now();
-        DB::transaction(function () use ($id, $userId, $role, $hotelId, $propertyId, $departmentId, $from, $until, $effect, $opts, $scopeKey, $now, $sodWarnings) {
+        $maker = $opts['by'] ?? null;
+        $risk = $this->riskOf($role);
+        $needsApproval = $effect === 'grant' && in_array($risk, ['high', 'critical'], true)
+            && $maker !== null && DB::table('users')->where('id', $maker)->exists();
+
+        DB::transaction(function () use ($id, $userId, $role, $hotelId, $propertyId, $departmentId, $from, $until, $effect, $opts, $scopeKey, $now, $sodWarnings, $maker, $needsApproval, $risk) {
             DB::table('user_role_scopes')->insert([
                 'id' => $id, 'hotel_id' => $hotelId, 'user_id' => $userId, 'role_id' => $role->id,
                 'property_id' => $propertyId, 'department_id' => $departmentId,
                 'valid_from' => $from->format('Y-m-d H:i:s.u'), 'valid_until' => $until?->format('Y-m-d H:i:s.u'),
-                'status' => 'active', 'effect' => $effect, 'reason' => $opts['reason'] ?? null,
-                'granted_by' => $opts['by'] ?? null, 'scope_key' => $scopeKey, 'active_flag' => 1,
-                'version' => 1, 'created_at' => $now, 'updated_at' => $now, 'created_by' => $opts['by'] ?? null,
+                'status' => $needsApproval ? 'pending_approval' : 'active', 'effect' => $effect, 'reason' => $opts['reason'] ?? null,
+                'granted_by' => $maker, 'scope_key' => $scopeKey, 'active_flag' => 1,
+                'version' => 1, 'created_at' => $now, 'updated_at' => $now, 'created_by' => $maker,
             ]);
-            $this->versions->bumpUser($userId);
 
-            $this->audit->record('core.access.granted', [
-                'role' => ['from' => null, 'to' => $role->code],
-                'effect' => ['from' => null, 'to' => $effect],
-                'scope' => ['from' => null, 'to' => $scopeKey],
-                'valid_until' => ['from' => null, 'to' => $until?->toIso8601String()],
-            ] + ($sodWarnings !== [] ? ['sod_warnings' => ['from' => null, 'to' => $sodWarnings]] : []), [
-                'hotel_id' => $hotelId, 'subject_type' => 'core.user', 'subject_id' => $userId,
-                'reason' => trim(($opts['reason'] ?? '').' [risiko: '.$role->max_risk_level.']'),
-            ]);
-            $this->outbox->publish(new CoreEvent('UserAccessGranted', 'core.user', $userId, [
-                'user_id' => $userId, 'assignment_id' => $id, 'role_code' => $role->code, 'effect' => $effect,
-                'scope' => ['property_id' => $propertyId, 'department_id' => $departmentId],
-                'valid_from' => $from->toIso8601String(), 'valid_until' => $until?->toIso8601String(),
-            ], $hotelId));
-            $this->publishAccessChanged($userId, $hotelId, $role);
+            if (! $needsApproval) {
+                $this->afterGrant($id, null, $sodWarnings);
+
+                return;
+            }
+
+            // Peran berisiko high/critical: lewat maker-checker (§5.2). Checker ≠ pengaju dan ≠ penerima.
+            $outcome = $this->approvals->request(new ApprovalIntent(
+                hotelId: $hotelId,
+                actionCode: RoleAssignmentApprovalHandler::ACTION,
+                subjectType: 'core.user_role_scope',
+                subjectId: $id,
+                makerUserId: $maker,
+                payload: [
+                    'user_id' => $userId, 'role_code' => $role->code, 'role_name' => $role->name, 'risk_level' => $risk,
+                    'scope' => $scopeKey, 'effect' => $effect,
+                    'valid_from' => $from->toIso8601String(), 'valid_until' => $until?->toIso8601String(),
+                ],
+                departmentId: $departmentId,
+                beneficiaryUserId: $userId,
+                reason: $opts['reason'] ?? null,
+            ));
+
+            if ($outcome->isPending()) {
+                DB::table('user_role_scopes')->where('id', $id)->update(['approval_request_id' => $outcome->requestId]);
+                $this->audit->record('core.access.requested', [
+                    'role' => ['from' => null, 'to' => $role->code], 'scope' => ['from' => null, 'to' => $scopeKey],
+                ] + ($sodWarnings !== [] ? ['sod_warnings' => ['from' => null, 'to' => $sodWarnings]] : []), [
+                    'hotel_id' => $hotelId, 'subject_type' => 'core.user', 'subject_id' => $userId,
+                    'approval_request_id' => $outcome->requestId, 'reason' => $opts['reason'] ?? null,
+                ]);
+            }
         });
 
         return $id;
+    }
+
+    /** Dipanggil handler persetujuan: aktifkan penugasan yang menunggu persetujuan. */
+    public function activatePending(string $assignmentId, ?string $approvalRequestId): void
+    {
+        $a = DB::table('user_role_scopes')->where('id', $assignmentId)->first();
+        if ($a === null || $a->status !== 'pending_approval') {
+            throw new ProblemException(409, 'approval_payload_changed', 'Penugasan berubah', 'Penugasan ini tidak lagi menunggu persetujuan.');
+        }
+        DB::table('user_role_scopes')->where('id', $assignmentId)->update([
+            'status' => 'active', 'approval_request_id' => $approvalRequestId ?? $a->approval_request_id,
+            'version' => $a->version + 1, 'updated_at' => $this->now(),
+        ]);
+        $this->afterGrant($assignmentId, $approvalRequestId);
+    }
+
+    /** Dipanggil handler persetujuan saat ditolak/dibatalkan/kedaluwarsa. */
+    public function closePending(string $assignmentId, string $status): void
+    {
+        $a = DB::table('user_role_scopes')->where('id', $assignmentId)->first();
+        if ($a === null || $a->status !== 'pending_approval') {
+            return;
+        }
+        DB::table('user_role_scopes')->where('id', $assignmentId)->update([
+            'status' => $status === 'expired' ? 'expired' : 'rejected', 'active_flag' => null,
+            'version' => $a->version + 1, 'updated_at' => $this->now(),
+        ]);
+        $this->audit->record('core.access.request_closed', ['status' => $status], [
+            'hotel_id' => $a->hotel_id, 'subject_type' => 'core.user', 'subject_id' => $a->user_id, 'approval_request_id' => $a->approval_request_id,
+        ]);
+    }
+
+    /** Risiko peran; untuk jabatan = risiko tertinggi dari level/peran yang disertakan (yang tidak tidur). */
+    public function riskOf(object $role): string
+    {
+        if ($role->kind !== 'job') {
+            return (string) $role->max_risk_level;
+        }
+
+        return DB::table('role_inclusions as ri')->join('roles as r', 'r.id', '=', 'ri.child_role_id')
+            ->where('ri.parent_role_id', $role->id)->where('ri.dormant', false)->pluck('r.max_risk_level')
+            ->reduce(fn ($max, $r) => AccessLevelInstaller::RISK_ORDER[$r] > AccessLevelInstaller::RISK_ORDER[$max] ? $r : $max, (string) $role->max_risk_level);
+    }
+
+    private function afterGrant(string $assignmentId, ?string $approvalRequestId, array $sodWarnings = []): void
+    {
+        $a = DB::table('user_role_scopes')->where('id', $assignmentId)->first();
+        $role = DB::table('roles')->where('id', $a->role_id)->first();
+        $this->versions->bumpUser($a->user_id);
+
+        $this->audit->record('core.access.granted', [
+            'role' => ['from' => null, 'to' => $role->code],
+            'effect' => ['from' => null, 'to' => $a->effect],
+            'scope' => ['from' => null, 'to' => $a->scope_key],
+            'valid_until' => ['from' => null, 'to' => $a->valid_until],
+        ] + ($sodWarnings !== [] ? ['sod_warnings' => ['from' => null, 'to' => $sodWarnings]] : []), [
+            'hotel_id' => $a->hotel_id, 'subject_type' => 'core.user', 'subject_id' => $a->user_id,
+            'approval_request_id' => $approvalRequestId,
+            'reason' => trim(($a->reason ?? '').' [risiko: '.$this->riskOf($role).']'),
+        ]);
+        $this->outbox->publish(new CoreEvent('UserAccessGranted', 'core.user', $a->user_id, [
+            'user_id' => $a->user_id, 'assignment_id' => $a->id, 'role_code' => $role->code, 'effect' => $a->effect,
+            'scope' => ['property_id' => $a->property_id, 'department_id' => $a->department_id],
+            'valid_from' => $a->valid_from, 'valid_until' => $a->valid_until,
+        ], $a->hotel_id));
+        $this->publishAccessChanged($a->user_id, $a->hotel_id, $role);
     }
 
     public function revoke(string $assignmentId, ?string $by = null, ?string $reason = null, string $reasonCode = 'manual'): void
@@ -320,7 +410,7 @@ class AccessCenter
             if ($before !== $after) {
                 $changed++;
                 $jobIds[] = $job->id;
-                $risk = $after ? DB::table('roles')->where('id', $after)->value('max_risk_level') : 'low';
+                $risk = $after ? (string) DB::table('roles')->where('id', $after)->value('max_risk_level') : 'low';
                 if (in_array($risk, ['high', 'critical'], true)) {
                     $highRisk[] = (string) $levelRef;
                 }

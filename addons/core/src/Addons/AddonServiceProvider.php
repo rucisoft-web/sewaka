@@ -3,6 +3,8 @@
 namespace Sewaka\Core\Addons;
 
 use Illuminate\Support\ServiceProvider;
+use Sewaka\Core\Approval\ApprovalHandlers;
+use Sewaka\Core\Contracts\Approval\ApprovalHandler;
 use Sewaka\Core\Contracts\Outbox\EventHandler;
 use Sewaka\Core\Outbox\EventSubscriptions;
 
@@ -23,6 +25,16 @@ abstract class AddonServiceProvider extends ServiceProvider
         return [];
     }
 
+    /**
+     * Pelaksana aksi maker-checker milik addon (§6.3).
+     *
+     * @return array<string, class-string<ApprovalHandler>> [action_code => HandlerClass]
+     */
+    public function approvalHandlers(): array
+    {
+        return [];
+    }
+
     /** Tabel milik addon (wajib berprefiks table_prefix). Dipakai purge. */
     public function ownedTables(): array
     {
@@ -37,6 +49,11 @@ abstract class AddonServiceProvider extends ServiceProvider
             foreach ($consumers as $consumer => $handler) {
                 $subscriptions->subscribe($eventType, $consumer, $handler);
             }
+        }
+
+        $approvals = $this->app->make(ApprovalHandlers::class);
+        foreach ($this->approvalHandlers() as $action => $handler) {
+            $approvals->register($action, $handler);
         }
 
         $this->bootAddon();

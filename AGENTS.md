@@ -27,7 +27,9 @@ Spesifikasi acuan: *SEWAKA Core (M01) — spesifikasi detail v0.6*.
 9. **Izin**: periksa lewat `Authorizer::can($user, 'modul.sumber.aksi', $scope)`, jangan pernah mengecek nama peran.
    Setiap addon mendefinisikan izinnya dalam tangga level di `data/access_levels.php`; setiap izin wajib masuk
    tepat satu level. Default deny: modul baru tidak memberi akses ke siapa pun sampai wizard akses awal diterapkan.
-10. Teks antarmuka dan pesan error berbahasa Indonesia.
+10. **Aksi sensitif** (void, tarif khusus, penyesuaian uang) diajukan lewat `ApprovalService::request()` dengan
+    handler yang didaftarkan di `AddonServiceProvider::approvalHandlers()`; jangan membuat alur persetujuan sendiri.
+11. Teks antarmuka dan pesan error berbahasa Indonesia.
 
 ## Perintah
 

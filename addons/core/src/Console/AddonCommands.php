@@ -28,6 +28,9 @@ final class AddonCommands
             AccessRevokeCommand::class,
             AccessInitialCommand::class,
             AccessExpireCommand::class,
+            ApprovalListCommand::class,
+            ApprovalDecideCommand::class,
+            ApprovalExpireCommand::class,
         ];
     }
 }

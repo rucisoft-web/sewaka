@@ -6,12 +6,16 @@ use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Routing\Router;
 use Illuminate\Support\ServiceProvider;
 use Sewaka\Core\Access\RbacAuthorizer;
+use Sewaka\Core\Access\RoleAssignmentApprovalHandler;
 use Sewaka\Core\Addons\AddonAutoloader;
 use Sewaka\Core\Addons\AddonRepository;
 use Sewaka\Core\Addons\InstalledAddons;
+use Sewaka\Core\Approval\ApprovalHandlers;
+use Sewaka\Core\Approval\DatabaseApprovalService;
 use Sewaka\Core\Audit\DatabaseAuditLogger;
 use Sewaka\Core\Console\AddonCommands;
 use Sewaka\Core\Contracts\Access\Authorizer;
+use Sewaka\Core\Contracts\Approval\ApprovalService;
 use Sewaka\Core\Contracts\Audit\AuditLogger;
 use Sewaka\Core\Contracts\Inbox\IdempotentConsumer;
 use Sewaka\Core\Contracts\Numbering\DocumentNumberGenerator;
@@ -45,6 +49,8 @@ class CoreServiceProvider extends ServiceProvider
         IdempotentConsumer::class => DatabaseIdempotentConsumer::class,
         DocumentNumberGenerator::class => DatabaseDocumentNumberGenerator::class,
         DepartmentDirectory::class => DatabaseDepartmentDirectory::class,
+        ApprovalHandlers::class => ApprovalHandlers::class,
+        ApprovalService::class => DatabaseApprovalService::class,
     ];
 
     public function register(): void
@@ -69,6 +75,8 @@ class CoreServiceProvider extends ServiceProvider
         $router->aliasMiddleware('sewaka.hotel', ResolveHotelContext::class);
         $router->aliasMiddleware('sewaka.idempotent', EnsureIdempotency::class);
         $router->aliasMiddleware('sewaka.correlation', CorrelationId::class);
+
+        $this->app->make(ApprovalHandlers::class)->register(RoleAssignmentApprovalHandler::ACTION, RoleAssignmentApprovalHandler::class);
 
         if ($this->app->runningInConsole()) {
             $this->commands(AddonCommands::all());

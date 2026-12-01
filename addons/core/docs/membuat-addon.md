@@ -179,14 +179,49 @@ Setelah install, akses modul masih tertutup untuk semua orang sampai admin mener
 (`sewaka:access:initial pms --suggested --apply`). Saat addon di-uninstall dengan simpan data,
 pengaturan aksesnya ditidurkan dan bisa dipulihkan (`--restore`) setelah dipasang ulang.
 
-## 8. Hook
+## 8. Persetujuan dua pihak (maker-checker)
+
+Untuk aksi sensitif (void, tarif khusus, penyesuaian folio), modul tidak mengeksekusi langsung tetapi
+mengajukan lewat `ApprovalService`. Core memutuskan apakah perlu persetujuan berdasarkan `approval_policies`
+(per aksi, ambang nilai, izin checker, jumlah checker).
+
+```php
+// di PmsServiceProvider
+public function approvalHandlers(): array
+{
+    return ['pms.folio.adjust' => Approvals\FolioAdjustHandler::class]; // implements ApprovalHandler
+}
+
+// di service PMS
+$outcome = $approvals->request(new ApprovalIntent(
+    hotelId: $hotelId, actionCode: 'pms.folio.adjust', subjectType: 'pms.folio', subjectId: $folio->id,
+    makerUserId: $user->id, payload: ['folio' => $folio->id, 'amount' => '-150000.00', 'line' => $lineId],
+    departmentId: $foDepartmentId, amount: '150000.00', currency: 'IDR', reason: $reason,
+));
+// $outcome->isExecuted(): tidak perlu persetujuan, handler sudah dijalankan
+// $outcome->isPending():  tunggu checker; tampilkan nomor $outcome->requestId
+```
+
+`FolioAdjustHandler::execute(array $request)` menjalankan perubahan dari `$request['payload']` (dalam transaksi
+dan konteks hotel); `closed($request, $status)` membereskan bila ditolak, dibatalkan, atau kedaluwarsa.
+Core menjamin checker ≠ pengaju, checker ≠ penerima manfaat, checker memegang izin checker di cakupan
+department permintaan, satu orang satu suara, dan isi yang disetujui sama dengan yang diajukan.
+Kebijakan bawaan addon bisa dikirim lewat `approval_policies` di `data/access_levels.php`:
+
+```php
+'approval_policies' => [
+    ['action' => 'pms.folio.adjust', 'checker' => 'pms.folio.adjust.approve', 'threshold' => '500000', 'required' => 1, 'expires_minutes' => 1440],
+],
+```
+
+## 9. Hook
 
 Setiap hook adalah kelas invokable yang menerima `Sewaka\Core\Addons\AddonContext`
 (`manifest`, `operationId`, `keepData`). Hook `upgrade` menerima juga `$fromVersion, $toVersion`.
 `retention_check` mengembalikan `RetentionResult::ok()` atau `RetentionResult::blocked('alasan')`
 dan dipanggil sebelum purge (mis. folio yang masih dalam masa retensi pajak).
 
-## 9. Siklus hidup
+## 10. Siklus hidup
 
 ```
 uninstalled → (install) → installed → (versi naik + scan) → to_upgrade → (upgrade) → installed
@@ -201,7 +236,7 @@ Setiap langkah dicatat di `module_operations.steps`; operasi yang gagal bisa dil
 Setelah terpasang, admin mengaktifkan addon per hotel: `sewaka:addon:enable pms --hotel=JKT`.
 Gunakan `AddonManager::isEnabledForHotel()` untuk menyembunyikan menu/rute di hotel yang belum mengaktifkannya.
 
-## 10. Tes
+## 11. Tes
 
 Lihat addon contoh di `addons/core/tests/Fixtures/addons/` (alpha, beta, bridge) dan
 `addons/core/tests/Feature/AddonLifecycleTest.php`.
