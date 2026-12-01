@@ -15,6 +15,7 @@ use Sewaka\Core\Contracts\Access\Authorizer;
 use Sewaka\Core\Contracts\Audit\AuditLogger;
 use Sewaka\Core\Contracts\Inbox\IdempotentConsumer;
 use Sewaka\Core\Contracts\Numbering\DocumentNumberGenerator;
+use Sewaka\Core\Contracts\Organization\DepartmentDirectory;
 use Sewaka\Core\Contracts\Outbox\OutboxPublisher;
 use Sewaka\Core\Contracts\Tenancy\HotelContext;
 use Sewaka\Core\Http\Middleware\CorrelationId;
@@ -22,6 +23,7 @@ use Sewaka\Core\Http\Middleware\EnsureIdempotency;
 use Sewaka\Core\Http\Middleware\ResolveHotelContext;
 use Sewaka\Core\Inbox\DatabaseIdempotentConsumer;
 use Sewaka\Core\Numbering\DatabaseDocumentNumberGenerator;
+use Sewaka\Core\Organization\DatabaseDepartmentDirectory;
 use Sewaka\Core\Outbox\DatabaseOutboxPublisher;
 use Sewaka\Core\Outbox\EventSubscriptions;
 use Sewaka\Core\Support\Correlation;
@@ -42,6 +44,7 @@ class CoreServiceProvider extends ServiceProvider
         OutboxPublisher::class => DatabaseOutboxPublisher::class,
         IdempotentConsumer::class => DatabaseIdempotentConsumer::class,
         DocumentNumberGenerator::class => DatabaseDocumentNumberGenerator::class,
+        DepartmentDirectory::class => DatabaseDepartmentDirectory::class,
     ];
 
     public function register(): void

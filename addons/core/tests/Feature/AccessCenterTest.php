@@ -14,6 +14,7 @@ use Sewaka\Core\Addons\Exceptions\AddonException;
 use Sewaka\Core\Addons\Manifest;
 use Sewaka\Core\Contracts\Access\Authorizer;
 use Sewaka\Core\Contracts\Access\Scope;
+use Sewaka\Core\Contracts\Organization\DepartmentDirectory;
 use Sewaka\Core\Support\Http\ProblemException;
 use Sewaka\Core\Tests\TestCase;
 
@@ -179,6 +180,23 @@ class AccessCenterTest extends TestCase
 
         $decision = $this->authz->explain($cashier->id, 'alpha.item.create', Scope::department($this->hotel, $this->hk));
         $this->assertStringContainsString('cakupan lain', $decision->reasons[0]);
+    }
+
+    public function test_department_directory_contract(): void
+    {
+        $dirs = $this->app->make(DepartmentDirectory::class);
+
+        $this->assertSame($this->fo, $dirs->idByCode($this->hotel, 'FO'));
+        $this->assertNull($dirs->idByCode($this->hotel, 'XX'));
+        $this->assertTrue($dirs->isWithin($this->hotel, $this->foDesk, $this->fo));
+        $this->assertFalse($dirs->isWithin($this->hotel, $this->hk, $this->fo));
+
+        // Penugasan berlingkup department tidak mencakup target tingkat hotel; penugasan tanpa department mencakup semuanya.
+        $this->applySuggested();
+        $fo = $this->user();
+        $this->access->assign($fo->id, 'CASHIER', $this->hotel, ['department_id' => $this->fo]);
+        $this->assertFalse($this->can($fo, 'alpha.item.view'));
+        $this->assertTrue($this->can($fo, 'alpha.item.view', $dirs->idByCode($this->hotel, 'FO')));
     }
 
     public function test_temporary_override_raises_level_and_expires(): void
