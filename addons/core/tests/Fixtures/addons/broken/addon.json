@@ -1,0 +1,1 @@
+{ "code": "broken", "name": "Broken (fixture)", "version": "1.0.0", "sewaka": "^1.0", "depends": ["missing_addon"], "table_prefix": "broken_" }

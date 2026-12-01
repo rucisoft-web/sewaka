@@ -1,10 +1,14 @@
 {
     "$schema": "https://getcomposer.org/schema.json",
-    "name": "laravel/laravel",
+    "name": "rucisoft/sewaka",
     "type": "project",
-    "description": "The skeleton application for the Laravel framework.",
-    "keywords": ["laravel", "framework"],
-    "license": "MIT",
+    "description": "SEWAKA — sistem manajemen hotel modular (Laravel 13), dengan SEWAKA Core sebagai fondasi addon.",
+    "keywords": [
+        "sewaka",
+        "hotel",
+        "laravel"
+    ],
+    "license": "proprietary",
     "require": {
         "php": "^8.3",
         "laravel/framework": "^13.17",
@@ -23,12 +27,17 @@
         "psr-4": {
             "App\\": "app/",
             "Database\\Factories\\": "database/factories/",
-            "Database\\Seeders\\": "database/seeders/"
-        }
+            "Database\\Seeders\\": "database/seeders/",
+            "Sewaka\\Core\\": "addons/core/src/"
+        },
+        "exclude-from-classmap": [
+            "addons/*/tests/Fixtures/"
+        ]
     },
     "autoload-dev": {
         "psr-4": {
-            "Tests\\": "tests/"
+            "Tests\\": "tests/",
+            "Sewaka\\Core\\Tests\\": "addons/core/tests/"
         }
     },
     "scripts": {

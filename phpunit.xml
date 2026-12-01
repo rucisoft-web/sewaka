@@ -11,10 +11,17 @@
         <testsuite name="Feature">
             <directory>tests/Feature</directory>
         </testsuite>
+        <testsuite name="CoreUnit">
+            <directory>addons/core/tests/Unit</directory>
+        </testsuite>
+        <testsuite name="CoreFeature">
+            <directory>addons/core/tests/Feature</directory>
+        </testsuite>
     </testsuites>
     <source>
         <include>
             <directory>app</directory>
+            <directory>addons/core/src</directory>
         </include>
     </source>
     <php>
@@ -30,6 +37,7 @@
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>
         <env name="PULSE_ENABLED" value="false"/>
+        <env name="SEWAKA_ADDONS_CACHE" value="storage/framework/testing/sewaka-addons.php"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
     </php>

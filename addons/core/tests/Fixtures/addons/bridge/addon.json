@@ -1,0 +1,4 @@
+{
+    "code": "bridge", "name": "Bridge alpha-beta (fixture)", "version": "1.0.0", "sewaka": "^1.0",
+    "depends": ["alpha", "beta"], "auto_install": true, "table_prefix": "bridge_"
+}

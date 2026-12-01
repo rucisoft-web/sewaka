@@ -1,0 +1,170 @@
+# Membuat addon SEWAKA
+
+Addon adalah satu folder di `addons/<kode>/`. Core menemukannya lewat `sewaka:addon:scan`
+(tombol **Perbarui daftar app** di menu Apps) dan memasangnya lewat `sewaka:addon:install <kode>`.
+Addon yang belum terpasang tidak dimuat sama sekali: tidak ada rute, provider, maupun kelasnya.
+
+## 1. Struktur folder
+
+```
+addons/pms/
+├── addon.json
+├── static/icon.svg
+├── src/                      # namespace dari addon.json, mis. Sewaka\Pms\
+│   ├── PmsServiceProvider.php
+│   └── Hooks/PostInstall.php
+├── database/migrations/      # semua tabel berprefiks pms_
+├── data/                     # data wajib (izin, menu, parameter) dengan external ID
+├── demo/                     # data contoh, hanya dengan --with-demo
+└── tests/
+```
+
+## 2. `addon.json`
+
+```json
+{
+  "code": "pms",
+  "name": "Front Office (PMS)",
+  "version": "1.0.0",
+  "sewaka": "^1.0",
+  "number": "M02",
+  "summary": "Reservasi, check-in/out, folio",
+  "category": "Hotel",
+  "application": true,
+  "namespace": "Sewaka\\Pms\\",
+  "provider": "Sewaka\\Pms\\PmsServiceProvider",
+  "depends": ["core"],
+  "auto_install": false,
+  "user_uninstallable": true,
+  "table_prefix": "pms_",
+  "data": ["data/permissions.php"],
+  "demo": ["demo/rooms.php"],
+  "hooks": {
+    "pre_install": null,
+    "post_install": "Sewaka\\Pms\\Hooks\\PostInstall",
+    "upgrade": "Sewaka\\Pms\\Hooks\\Upgrade",
+    "pre_uninstall": null,
+    "post_uninstall": null,
+    "retention_check": "Sewaka\\Pms\\Hooks\\Retention"
+  },
+  "external_dependencies": { "php_ext": ["intl"] }
+}
+```
+
+| Field | Arti |
+|---|---|
+| `code` | huruf kecil/angka/garis bawah, 2–40 karakter, **sama dengan nama folder** |
+| `version` | semver. Naikkan versi agar scan menandai `to_upgrade` |
+| `sewaka` | versi Core yang didukung (`^1.0` = 1.x, minimal 1.0) |
+| `depends` | addon yang harus terpasang lebih dulu; dipasang otomatis |
+| `auto_install` | `true` untuk addon jembatan (mis. `pms_pos`) yang ikut terpasang saat semua dependensinya terpasang |
+| `table_prefix` | wajib, diakhiri `_`. Purge menghapus **semua tabel berprefiks ini** |
+| `user_uninstallable` | `false` untuk addon yang tidak boleh dilepas dari menu Apps |
+
+## 3. Service provider
+
+```php
+namespace Sewaka\Pms;
+
+use Sewaka\Core\Addons\AddonServiceProvider;
+
+class PmsServiceProvider extends AddonServiceProvider
+{
+    // [jenis event => [nama konsumen => handler]]
+    public function eventSubscriptions(): array
+    {
+        return [
+            'core.ModuleDisabledForHotel' => ['pms.on_module_disabled' => Listeners\OnModuleDisabled::class],
+        ];
+    }
+
+    protected function bootAddon(): void
+    {
+        $this->loadRoutesFrom(__DIR__.'/../routes/api.php');
+        $this->loadViewsFrom(__DIR__.'/../resources/views', 'pms');
+    }
+}
+```
+
+Migrasi addon **tidak** didaftarkan di provider: Manajer Addon menjalankannya saat install/upgrade.
+
+## 4. Model per hotel
+
+```php
+use Illuminate\Database\Eloquent\Concerns\HasUlids;
+use Sewaka\Core\Support\Concerns\HasOptimisticLock;
+use Sewaka\Core\Tenancy\BelongsToHotel;
+
+class Reservation extends Model
+{
+    use BelongsToHotel, HasOptimisticLock, HasUlids;
+
+    protected $table = 'pms_reservations';
+}
+```
+
+Tabel: `ulid('id')->primary()`, `ulid('hotel_id')`, `unsignedInteger('version')->default(1)`.
+Rute yang membaca data hotel memakai middleware `sewaka.hotel` (header `X-Hotel-Id`).
+Di job antrean: `use HotelAwareJob;` lalu `$this->withinHotel(fn () => ...)`.
+
+## 5. Audit, event, nomor dokumen
+
+```php
+DB::transaction(function () use ($reservation) {
+    $reservation->save();
+
+    $audit->record('pms.reservation.created', ['status' => ['from' => null, 'to' => 'confirmed']], [
+        'subject_type' => 'pms.reservation', 'subject_id' => $reservation->id,
+    ]);
+    $outbox->publish(new ReservationConfirmed($reservation)); // extends Contracts\Outbox\DomainEvent
+});
+
+$no = $numbers->next($hotelId, 'RSV'); // JKT-RSV-202612-00001
+```
+
+Event dikirim ke konsumen setelah transaksi commit, dengan retry otomatis. Handler harus aman bila event
+datang dua kali; Core mencatatnya di `inbox_messages` agar handler yang sama tidak jalan ulang.
+
+## 6. File data dengan external ID
+
+```php
+// data/permissions.php
+return [
+    'table' => 'permissions',
+    'key' => 'code',          // kolom unik; null = pakai ULID id
+    'noupdate' => false,      // true: tidak ditimpa saat upgrade
+    'records' => [
+        'perm_reservation_view' => ['code' => 'pms.reservation.view', 'name' => 'Lihat reservasi'],
+    ],
+];
+```
+
+External ID menjadi `pms.perm_reservation_view`. Saat upgrade record diperbarui, record yang hilang dari file
+dihapus, dan saat uninstall semua record addon dibersihkan.
+
+## 7. Hook
+
+Setiap hook adalah kelas invokable yang menerima `Sewaka\Core\Addons\AddonContext`
+(`manifest`, `operationId`, `keepData`). Hook `upgrade` menerima juga `$fromVersion, $toVersion`.
+`retention_check` mengembalikan `RetentionResult::ok()` atau `RetentionResult::blocked('alasan')`
+dan dipanggil sebelum purge (mis. folio yang masih dalam masa retensi pajak).
+
+## 8. Siklus hidup
+
+```
+uninstalled → (install) → installed → (versi naik + scan) → to_upgrade → (upgrade) → installed
+installed → (uninstall, simpan data) → uninstalled  [tabel tetap; install ulang memakai data lama]
+installed → (uninstall --purge) → pending_approval → (approve-purge oleh orang kedua) → uninstalled
+            [isi tabel diarsipkan ke storage/app/addon-archives, lalu tabel di-drop]
+```
+
+Setiap langkah dicatat di `module_operations.steps`; operasi yang gagal bisa dilanjutkan dengan
+`sewaka:addon:retry <id>` tanpa mengulang langkah yang sudah selesai.
+
+Setelah terpasang, admin mengaktifkan addon per hotel: `sewaka:addon:enable pms --hotel=JKT`.
+Gunakan `AddonManager::isEnabledForHotel()` untuk menyembunyikan menu/rute di hotel yang belum mengaktifkannya.
+
+## 9. Tes
+
+Lihat addon contoh di `addons/core/tests/Fixtures/addons/` (alpha, beta, bridge) dan
+`addons/core/tests/Feature/AddonLifecycleTest.php`.

@@ -1,0 +1,7 @@
+{
+    "code": "alpha", "name": "Alpha (fixture)", "version": "1.0.0", "sewaka": "^1.0",
+    "namespace": "Fixture\\Alpha\\", "provider": "Fixture\\Alpha\\AlphaServiceProvider",
+    "depends": ["core"], "table_prefix": "alpha_",
+    "data": ["data/flags.php"],
+    "hooks": { "post_install": "Fixture\\Alpha\\Hooks\\PostInstall" }
+}

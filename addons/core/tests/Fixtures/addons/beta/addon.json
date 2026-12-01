@@ -1,0 +1,5 @@
+{
+    "code": "beta", "name": "Beta (fixture)", "version": "1.0.0", "sewaka": "^1.0",
+    "namespace": "Fixture\\Beta\\", "depends": ["alpha"], "table_prefix": "beta_",
+    "hooks": { "retention_check": "Fixture\\Beta\\Hooks\\Retention" }
+}
