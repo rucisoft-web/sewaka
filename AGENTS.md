@@ -24,8 +24,9 @@ Spesifikasi acuan: *SEWAKA Core (M01) — spesifikasi detail v0.6*.
 6. **Konsumen event idempoten**: handler dipanggil lewat `IdempotentConsumer`; anggap event bisa datang lebih dari sekali.
 7. **POST yang membuat transaksi** memakai middleware `sewaka.idempotent` (header `X-Idempotency-Key`).
 8. **Error API** berformat RFC 9457 `application/problem+json`; lempar `ProblemException` untuk error bisnis.
-9. **Izin**: periksa lewat `Authorizer::can()`. Sampai modul hak akses (RBAC) terpasang, Core memakai
-   `DenyAllAuthorizer` — semua ditolak.
+9. **Izin**: periksa lewat `Authorizer::can($user, 'modul.sumber.aksi', $scope)`, jangan pernah mengecek nama peran.
+   Setiap addon mendefinisikan izinnya dalam tangga level di `data/access_levels.php`; setiap izin wajib masuk
+   tepat satu level. Default deny: modul baru tidak memberi akses ke siapa pun sampai wizard akses awal diterapkan.
 10. Teks antarmuka dan pesan error berbahasa Indonesia.
 
 ## Perintah
@@ -36,6 +37,9 @@ php artisan migrate                      # migrasi Core
 php artisan sewaka:addon:scan            # perbarui daftar app
 php artisan sewaka:addon:install pms     # pasang addon + dependensinya
 php artisan sewaka:addon:list
+php artisan sewaka:access:initial pms --suggested --apply   # atur akses awal modul
+php artisan sewaka:access:assign budi@hotel.id CASHIER --hotel=JKT --department=FO
+php artisan sewaka:access:explain budi@hotel.id pms.folio.adjust --hotel=JKT
 vendor/bin/phpunit                       # tes (SQLite in-memory)
 vendor/bin/pint                          # format kode
 ```

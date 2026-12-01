@@ -142,14 +142,51 @@ return [
 External ID menjadi `pms.perm_reservation_view`. Saat upgrade record diperbarui, record yang hilang dari file
 dihapus, dan saat uninstall semua record addon dibersihkan.
 
-## 7. Hook
+## 7. Level akses (Pusat Hak Akses)
+
+Setiap addon yang punya izin wajib menyediakan `data/access_levels.php` (bisa diganti lewat
+field `access_levels` di `addon.json`). Admin hotel tidak mencentang izin satu per satu, cukup memilih
+**satu level per modul** untuk tiap peran jabatan.
+
+```php
+return [
+    'module' => 'pms',
+    // opsional: metadata izin (default: name = kode, risk low, delegable bila berakhiran .approve)
+    'permissions' => [
+        'pms.rate_override.approve' => ['name' => 'Setujui tarif khusus', 'risk' => 'high'],
+    ],
+    'levels' => [
+        'pms.level_view'       => ['name' => 'Lihat',      'rank' => 10, 'permissions' => ['pms.reservation.view']],
+        'pms.level_staff'      => ['name' => 'Staf',       'rank' => 20, 'permissions' => ['pms.reservation.create', 'pms.checkin.perform']],
+        'pms.level_supervisor' => ['name' => 'Supervisor', 'rank' => 30, 'permissions' => ['pms.rate_override.approve']],
+        'pms.level_manager'    => ['name' => 'Manajer',    'rank' => 40, 'permissions' => ['pms.settings.manage']],
+    ],
+    // usulan untuk wizard "Atur akses awal" (kode jabatan Core → level)
+    'defaults_for_job_roles' => ['GM' => 'pms.level_manager', 'FO_MANAGER' => 'pms.level_manager', 'CASHIER' => 'pms.level_staff'],
+];
+```
+
+Aturan yang diperiksa installer: kode izin `pms.<sumber>.<aksi>`, setiap izin masuk **tepat satu** level,
+rank unik. Level atas otomatis mencakup izin level di bawahnya.
+
+Di kode addon:
+
+```php
+$authorizer->can($user, 'pms.rate_override.approve', Scope::department($hotelId, $departmentId));
+```
+
+Setelah install, akses modul masih tertutup untuk semua orang sampai admin menerapkan wizard
+(`sewaka:access:initial pms --suggested --apply`). Saat addon di-uninstall dengan simpan data,
+pengaturan aksesnya ditidurkan dan bisa dipulihkan (`--restore`) setelah dipasang ulang.
+
+## 8. Hook
 
 Setiap hook adalah kelas invokable yang menerima `Sewaka\Core\Addons\AddonContext`
 (`manifest`, `operationId`, `keepData`). Hook `upgrade` menerima juga `$fromVersion, $toVersion`.
 `retention_check` mengembalikan `RetentionResult::ok()` atau `RetentionResult::blocked('alasan')`
 dan dipanggil sebelum purge (mis. folio yang masih dalam masa retensi pajak).
 
-## 8. Siklus hidup
+## 9. Siklus hidup
 
 ```
 uninstalled → (install) → installed → (versi naik + scan) → to_upgrade → (upgrade) → installed
@@ -164,7 +201,7 @@ Setiap langkah dicatat di `module_operations.steps`; operasi yang gagal bisa dil
 Setelah terpasang, admin mengaktifkan addon per hotel: `sewaka:addon:enable pms --hotel=JKT`.
 Gunakan `AddonManager::isEnabledForHotel()` untuk menyembunyikan menu/rute di hotel yang belum mengaktifkannya.
 
-## 9. Tes
+## 10. Tes
 
 Lihat addon contoh di `addons/core/tests/Fixtures/addons/` (alpha, beta, bridge) dan
 `addons/core/tests/Feature/AddonLifecycleTest.php`.

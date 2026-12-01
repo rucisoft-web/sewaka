@@ -8,8 +8,8 @@ use Illuminate\Contracts\Auth\Authenticatable;
  * Satu-satunya cara modul memeriksa izin (spesifikasi §5.3).
  *
  * Policy Laravel di setiap addon memanggil can(), tidak pernah mengecek
- * nama peran secara langsung. Implementasi RBAC + cakupan menyusul di
- * PR RBAC; sampai saat itu Core memasang DenyAllAuthorizer (gagal tertutup).
+ * nama peran secara langsung. Implementasi Core: Access\RbacAuthorizer
+ * (default deny, level akses modul, cakupan hotel/gedung/department).
  */
 interface Authorizer
 {

@@ -22,6 +22,12 @@ final class AddonCommands
             AuditVerifyCommand::class,
             OutboxDispatchCommand::class,
             OutboxReplayCommand::class,
+            AccessExplainCommand::class,
+            AccessMatrixCommand::class,
+            AccessAssignCommand::class,
+            AccessRevokeCommand::class,
+            AccessInitialCommand::class,
+            AccessExpireCommand::class,
         ];
     }
 }

@@ -20,5 +20,6 @@
     "migrations": "database/migrations",
     "data": [],
     "demo": [],
-    "hooks": {}
+    "hooks": {},
+    "access_levels": "data/access.php"
 }
