@@ -13,9 +13,9 @@ Repositori ini berisi **SEWAKA Core (M01)** — fondasi yang dipakai semua modul
 | Messaging | transactional outbox, pengiriman per konsumen dengan retry/backoff/dead-letter, inbox idempoten |
 | API | `/api/v1`, error `application/problem+json`, `X-Correlation-Id`, `X-Idempotency-Key`, optimistic lock (409) |
 | Penomoran | nomor dokumen per hotel/jenis/periode, zona waktu hotel |
+| Pusat Hak Akses | izin per modul dalam tangga level, template peran jabatan, penugasan dengan cakupan hotel/gedung/department dan masa berlaku, override naik/batas (cap), aturan pemisahan tugas, wizard akses awal, salin/bandingkan/simulasi/ubah massal, perintah `sewaka:access:*` |
 
-Menyusul di PR berikutnya: Pusat Hak Akses (RBAC), login/identitas, maker-checker, delegasi, UI admin,
-sistem tema, tombol Bantuan.
+Menyusul di PR berikutnya: login/identitas, maker-checker, delegasi, UI admin, sistem tema, tombol Bantuan.
 
 ## Menjalankan
 
@@ -36,6 +36,7 @@ Worker yang perlu berjalan di produksi:
 ```sh
 php artisan queue:work                 # pengiriman event ke konsumen
 php artisan sewaka:outbox:dispatch --loop
+php artisan schedule:work              # mis. mengakhiri akses sementara yang habis masa berlakunya
 ```
 
 ## Tes

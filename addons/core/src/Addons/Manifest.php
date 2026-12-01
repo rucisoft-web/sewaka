@@ -41,6 +41,7 @@ final class Manifest
         public readonly array $hooks,
         public readonly array $phpExtensions,
         public readonly array $raw,
+        public readonly string $accessLevels = 'data/access_levels.php',
     ) {}
 
     public static function fromDirectory(string $dir): self
@@ -115,12 +116,21 @@ final class Manifest
             hooks: (array) ($raw['hooks'] ?? []),
             phpExtensions: array_values($raw['external_dependencies']['php_ext'] ?? []),
             raw: $raw,
+            accessLevels: (string) ($raw['access_levels'] ?? 'data/access_levels.php'),
         );
     }
 
     public function migrationsPath(): string
     {
         return $this->path.'/'.trim($this->migrations, '/');
+    }
+
+    /** File level akses addon (§5.7.2), atau null bila addon tidak mendefinisikannya. */
+    public function accessLevelsFile(): ?string
+    {
+        $file = $this->path.'/'.ltrim($this->accessLevels, '/');
+
+        return is_file($file) ? $file : null;
     }
 
     public function hash(): string

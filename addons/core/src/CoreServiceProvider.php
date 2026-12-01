@@ -5,7 +5,7 @@ namespace Sewaka\Core;
 use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Routing\Router;
 use Illuminate\Support\ServiceProvider;
-use Sewaka\Core\Access\DenyAllAuthorizer;
+use Sewaka\Core\Access\RbacAuthorizer;
 use Sewaka\Core\Addons\AddonAutoloader;
 use Sewaka\Core\Addons\AddonRepository;
 use Sewaka\Core\Addons\InstalledAddons;
@@ -48,8 +48,8 @@ class CoreServiceProvider extends ServiceProvider
     {
         $this->mergeConfigFrom(base_path('config/sewaka.php'), 'sewaka');
 
-        // Default deny sampai PR RBAC memasang implementasi sebenarnya.
-        $this->app->singletonIf(Authorizer::class, DenyAllAuthorizer::class);
+        // Mesin RBAC (§5.3): default deny, tanpa jalan pintas untuk peran apa pun.
+        $this->app->singleton(Authorizer::class, RbacAuthorizer::class);
 
         $this->app->singleton(AddonRepository::class, fn ($app) => new AddonRepository($app['config']->get('sewaka.addons_paths')));
         $this->app->singleton(InstalledAddons::class, fn ($app) => new InstalledAddons($app['config']->get('sewaka.addons_cache')));

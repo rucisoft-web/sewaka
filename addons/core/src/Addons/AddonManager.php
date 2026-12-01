@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
+use Sewaka\Core\Access\AccessLevelInstaller;
 use Sewaka\Core\Addons\Events\AddonLifecycleEvent;
 use Sewaka\Core\Addons\Exceptions\AddonException;
 use Sewaka\Core\Addons\Models\Module;
@@ -30,6 +31,7 @@ class AddonManager
         private AuditLogger $audit,
         private OutboxPublisher $outbox,
         private Cache $cache,
+        private AccessLevelInstaller $access,
     ) {}
 
     // ------------------------------------------------------------------ scan
@@ -82,6 +84,11 @@ class AddonManager
             foreach ($m->depends as $dep) {
                 DB::table('module_dependencies')->insert(['module_code' => $code, 'depends_on' => $dep]);
             }
+        }
+
+        // Izin dan template jabatan Core dimuat ulang setiap scan (Core tidak lewat installer).
+        if (isset($manifests['core'])) {
+            $this->access->load($manifests['core']);
         }
 
         $this->installed->rebuild();
@@ -383,6 +390,7 @@ class AddonManager
             $this->step($op, "{$code}:pre_install", fn () => $this->hook($m, 'pre_install', $ctx));
             $this->step($op, "{$code}:migrate", fn () => $this->migrate($m));
             $this->step($op, "{$code}:data", fn () => DB::transaction(fn () => $this->data->load($m, $withDemo)));
+            $this->step($op, "{$code}:access", fn () => $this->access->load($m));
             $this->step($op, "{$code}:post_install", fn () => $this->hook($m, 'post_install', $ctx));
             $this->step($op, "{$code}:state", function () use ($code, $m, $op) {
                 DB::transaction(function () use ($code, $m, $op) {
@@ -411,6 +419,7 @@ class AddonManager
 
             $this->step($op, "{$code}:migrate", fn () => $this->migrate($m));
             $this->step($op, "{$code}:data", fn () => DB::transaction(fn () => $this->data->load($m)));
+            $this->step($op, "{$code}:access", fn () => $this->access->load($m));
             $this->step($op, "{$code}:upgrade_hook", function () use ($m, $op, $from) {
                 $class = $m->hooks['upgrade'] ?? null;
                 if ($class !== null) {
@@ -443,6 +452,7 @@ class AddonManager
                 $this->step($op, "{$code}:archive", fn () => $this->archive($m, $op));
             }
             $this->step($op, "{$code}:data", fn () => DB::transaction(fn () => $this->data->removeAll($m, includeOwnTables: ! $keepData)));
+            $this->step($op, "{$code}:access", fn () => $keepData ? $this->access->dormant($code) : $this->access->purge($code));
             if (! $keepData) {
                 $this->step($op, "{$code}:drop", fn () => $this->dropTables($m));
             }
